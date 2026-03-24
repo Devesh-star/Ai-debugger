@@ -1,0 +1,115 @@
+// prisma/schema.prisma
+// Database schema for the GitHub AI Debugging Assistant
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ──────────────────────────────────────────────────────
+model User {
+  id           String   @id @default(uuid())
+  githubId     String   @unique @map("github_id")
+  login        String   @unique
+  email        String?
+  avatarUrl    String?  @map("avatar_url")
+  accessToken  String   @map("access_token") // encrypted GitHub OAuth token
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  repositories Repository[]
+  debugSessions DebugSession[]
+
+  @@map("users")
+}
+
+// ─── Repositories ───────────────────────────────────────────────
+model Repository {
+  id          String           @id @default(uuid())
+  userId      String           @map("user_id")
+  githubId    Int              @map("github_id")
+  fullName    String           @map("full_name")  // e.g. "owner/repo"
+  name        String
+  owner       String
+  defaultBranch String         @default("main") @map("default_branch")
+  isPrivate   Boolean          @default(false) @map("is_private")
+  indexed     Boolean          @default(false)
+  indexedAt   DateTime?        @map("indexed_at")
+  clonePath   String?          @map("clone_path")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  indexingJobs IndexingJob[]
+  debugSessions DebugSession[]
+
+  @@unique([userId, githubId])
+  @@map("repositories")
+}
+
+// ─── Indexing Jobs ──────────────────────────────────────────────
+model IndexingJob {
+  id           String     @id @default(uuid())
+  repositoryId String     @map("repository_id")
+  status       JobStatus  @default(PENDING)
+  totalFiles   Int?       @map("total_files")
+  indexedFiles Int?       @default(0) @map("indexed_files")
+  errorMessage String?    @map("error_message")
+  startedAt    DateTime?  @map("started_at")
+  completedAt  DateTime?  @map("completed_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@map("indexing_jobs")
+}
+
+// ─── Debug Sessions ─────────────────────────────────────────────
+model DebugSession {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  repositoryId  String        @map("repository_id")
+  errorMessage  String        @map("error_message")  @db.Text
+  githubIssueUrl String?      @map("github_issue_url")
+  status        SessionStatus @default(PENDING)
+
+  // AI analysis results (stored as JSON)
+  rootCause     String?       @map("root_cause") @db.Text
+  explanation   String?       @db.Text
+  suggestedFix  String?       @map("suggested_fix") @db.Text
+  patch         String?       @db.Text
+
+  // PR details
+  branchName    String?       @map("branch_name")
+  prUrl         String?       @map("pr_url")
+  prNumber      Int?          @map("pr_number")
+
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@map("debug_sessions")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum SessionStatus {
+  PENDING
+  ANALYZING
+  COMPLETED
+  FAILED
+  PR_CREATED
+}

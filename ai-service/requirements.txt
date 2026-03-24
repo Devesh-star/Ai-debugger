@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+openai
+chromadb==1.0.0
+sentence-transformers
+pydantic
+python-dotenv
+httpx
+tenacity
+structlog
+numpy

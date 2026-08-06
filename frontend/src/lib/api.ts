@@ -1,7 +1,8 @@
 // src/lib/api.ts
 // Typed API client for all backend calls
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const rawApiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const API_BASE = rawApiBase.replace(/["'\s]/g, "").replace(/\/+$/, "");
 
 // ─── Token management ─────────────────────────────────────────────
 export const tokenStore = {

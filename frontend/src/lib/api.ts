@@ -2,11 +2,11 @@
 // Typed API client for all backend calls
 
 export function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes("localhost")) {
-    return process.env.NEXT_PUBLIC_API_URL.replace(/["'\s]/g, "").replace(/\/+$/, "");
-  }
   if (typeof window !== "undefined" && window.location.hostname.includes("onrender.com")) {
     return "https://ai-debugger-backend-wu5w.onrender.com";
+  }
+  if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes("localhost")) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/["'\s]/g, "").replace(/\/+$/, "");
   }
   return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/["'\s]/g, "").replace(/\/+$/, "");
 }

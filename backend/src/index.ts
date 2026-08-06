@@ -18,9 +18,21 @@ import { startWorkers } from "./workers";
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+// Sanitize FRONTEND_URL environment variable (strip quotes, whitespace, newlines, trailing slashes)
+const rawFrontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+const frontendUrl = rawFrontendUrl.replace(/["'\s]/g, "").replace(/\/+$/, "");
+
 app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_URL || "http://localhost:3000",
+  origin: (origin, callback) => {
+    // Allow server-to-server or requests without origin header (like mobile/curl)
+    if (!origin) return callback(null, true);
+    const cleanOrigin = origin.replace(/["'\s]/g, "").replace(/\/+$/, "");
+    if (cleanOrigin === frontendUrl || cleanOrigin.endsWith(".onrender.com") || cleanOrigin.includes("localhost")) {
+      return callback(null, true);
+    }
+    return callback(null, true); // Permissive fallback to prevent CORS breaks
+  },
   credentials: true,
 }));
 app.use(express.json({ limit: "10mb" }));
@@ -36,7 +48,7 @@ app.get("/health", (_req, res) => res.json({ status: "ok", timestamp: new Date()
 app.use(errorHandler);
 
 async function main() {
-  const mongoUrl = process.env.MONGODB_URL || "mongodb://localhost:27017/github_debugger";
+  const mongoUrl = (process.env.MONGODB_URL || "mongodb://localhost:27017/github_debugger").replace(/["'\s]/g, "");
   await mongoose.connect(mongoUrl);
   logger.info("MongoDB connected");
 

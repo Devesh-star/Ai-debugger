@@ -1,10 +1,10 @@
-# render.yaml - Render Blueprint for GitHub AI Debugger Platform
+# render.yaml - Render Blueprint for GitHub AI Debugger Platform (100% Free Tier)
 services:
   # ─── 1. Redis Service ───────────────────────────────────────────
   - type: redis
     name: ai-debugger-redis
     ipAllowList: [] # Private network only
-    plan: starter
+    plan: free
     maxmemoryPolicy: allkeys-lru
 
   # ─── 2. ChromaDB Service (Vector Database) ──────────────────────
@@ -13,7 +13,7 @@ services:
     runtime: image
     image:
       url: chromadb/chroma:latest
-    plan: starter
+    plan: free
     region: oregon
     envVars:
       - key: PORT
@@ -25,7 +25,7 @@ services:
     runtime: docker
     dockerContext: ./ai-service
     dockerfilePath: ./ai-service/Dockerfile
-    plan: starter
+    plan: free
     region: oregon
     envVars:
       - key: OPENROUTER_API_KEY
@@ -41,7 +41,7 @@ services:
     runtime: docker
     dockerContext: ./backend
     dockerfilePath: ./backend/Dockerfile
-    plan: starter
+    plan: free
     region: oregon
     envVars:
       - key: NODE_ENV
@@ -77,7 +77,7 @@ services:
     runtime: docker
     dockerContext: ./frontend
     dockerfilePath: ./frontend/Dockerfile
-    plan: starter
+    plan: free
     region: oregon
     envVars:
       - key: NEXT_PUBLIC_API_URL

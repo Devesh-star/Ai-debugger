@@ -1,8 +1,15 @@
 // src/lib/api.ts
 // Typed API client for all backend calls
 
-const rawApiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-const API_BASE = rawApiBase.replace(/["'\s]/g, "").replace(/\/+$/, "");
+export function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes("localhost")) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/["'\s]/g, "").replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined" && window.location.hostname.includes("onrender.com")) {
+    return "https://ai-debugger-backend-wu5w.onrender.com";
+  }
+  return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/["'\s]/g, "").replace(/\/+$/, "");
+}
 
 // ─── Token management ─────────────────────────────────────────────
 export const tokenStore = {
@@ -17,8 +24,9 @@ async function apiFetch<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const token = tokenStore.get();
+  const apiBase = getApiBase();
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(`${apiBase}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -38,7 +46,7 @@ async function apiFetch<T>(
 // ─── Auth ─────────────────────────────────────────────────────────
 export const authApi = {
   getLoginUrl: () =>
-    `${API_BASE}/api/auth/github`,
+    `${getApiBase()}/api/auth/github`,
 
   getMe: () =>
     apiFetch<User>("/api/auth/me"),

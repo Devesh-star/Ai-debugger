@@ -3,8 +3,7 @@ import { Router, Request, Response } from "express";
 import { Octokit } from "@octokit/rest";
 import { z } from "zod";
 import { User, Repository, IndexingJob } from "../models";
-import { indexingQueue } from "../workers/indexingWorker";
-import { logger } from "../utils/logger";
+import { triggerIndexingJob } from "../workers/indexingWorker";
 
 export const repoRouter = Router();
 
@@ -46,7 +45,7 @@ repoRouter.post("/", async (req: Request, res: Response) => {
 
   const job = await IndexingJob.create({ repositoryId: repo._id, status: "PENDING" });
 
-  await indexingQueue.add("index-repo", { jobId: job._id.toString(), repoId: repo._id.toString(), userId: req.userId }, { jobId: job._id.toString(), attempts: 3 });
+  await triggerIndexingJob(job._id.toString(), repo._id.toString(), req.userId);
 
   res.status(201).json({ repo: { ...repo.toObject(), id: repo._id }, job: { ...job.toObject(), id: job._id } });
 });
@@ -65,6 +64,6 @@ repoRouter.post("/:repoId/reindex", async (req: Request, res: Response) => {
   if (!repo) return res.status(404).json({ error: "Repository not found" });
   await Repository.updateOne({ _id: repo._id }, { indexed: false, indexedAt: null });
   const job = await IndexingJob.create({ repositoryId: repo._id, status: "PENDING" });
-  await indexingQueue.add("index-repo", { jobId: job._id.toString(), repoId: repo._id.toString(), userId: req.userId }, { jobId: job._id.toString() });
+  await triggerIndexingJob(job._id.toString(), repo._id.toString(), req.userId);
   res.json({ message: "Re-indexing started", jobId: job._id });
 });

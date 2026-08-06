@@ -1,13 +1,6 @@
 # render.yaml - Render Blueprint for GitHub AI Debugger Platform (100% Free Tier)
 services:
-  # ─── 1. Redis Service ───────────────────────────────────────────
-  - type: redis
-    name: ai-debugger-redis
-    ipAllowList: [] # Private network only
-    plan: free
-    maxmemoryPolicy: allkeys-lru
-
-  # ─── 2. ChromaDB Service (Vector Database) ──────────────────────
+  # ─── 1. ChromaDB Service (Vector Database) ──────────────────────
   - type: web
     name: ai-debugger-chromadb
     runtime: image
@@ -19,7 +12,7 @@ services:
       - key: PORT
         value: "8000"
 
-  # ─── 3. Python AI Service (FastAPI Engine) ──────────────────────
+  # ─── 2. Python AI Service (FastAPI Engine) ──────────────────────
   - type: web
     name: ai-debugger-ai-service
     runtime: docker
@@ -35,7 +28,7 @@ services:
       - key: CHROMA_PORT
         value: "8000"
 
-  # ─── 4. Node.js Backend API (Express) ───────────────────────────
+  # ─── 3. Node.js Backend API (Express) ───────────────────────────
   - type: web
     name: ai-debugger-backend
     runtime: docker
@@ -48,11 +41,6 @@ services:
         value: production
       - key: MONGODB_URL
         sync: false
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: ai-debugger-redis
-          property: connectionString
       - key: AI_SERVICE_URL
         fromService:
           type: web
@@ -71,7 +59,7 @@ services:
       - key: FRONTEND_URL
         value: https://ai-debugger-frontend.onrender.com
 
-  # ─── 5. Next.js Frontend UI ────────────────────────────────────
+  # ─── 4. Next.js Frontend UI ────────────────────────────────────
   - type: web
     name: ai-debugger-frontend
     runtime: docker

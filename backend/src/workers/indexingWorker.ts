@@ -7,21 +7,34 @@ import * as fs from "fs/promises";
 import { Repository, IndexingJob, User } from "../models";
 import { logger } from "../utils/logger";
 
-const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
+const REDIS_URL = process.env.REDIS_URL;
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8000";
 const REPO_STORAGE_PATH = process.env.REPO_STORAGE_PATH || "/tmp/repos";
 
-const redisConn = { host: new URL(REDIS_URL).hostname, port: parseInt(new URL(REDIS_URL).port || "6379") };
+let indexingQueue: Queue | null = null;
+let useRedis = false;
 
-export const indexingQueue = new Queue("repo-indexing", {
-  connection: redisConn,
-  defaultJobOptions: { removeOnComplete: 50, removeOnFail: 100 },
-});
+if (REDIS_URL) {
+  try {
+    const url = new URL(REDIS_URL);
+    const redisConn = {
+      host: url.hostname,
+      port: parseInt(url.port || "6379", 10),
+      username: url.username || undefined,
+      password: url.password || undefined,
+    };
+    indexingQueue = new Queue("repo-indexing", {
+      connection: redisConn,
+      defaultJobOptions: { removeOnComplete: 50, removeOnFail: 100 },
+    });
+    useRedis = true;
+  } catch (err) {
+    logger.warn("Invalid REDIS_URL provided. Falling back to direct in-memory background execution.");
+  }
+}
 
-export function createIndexingWorker(): Worker {
-  const worker = new Worker("repo-indexing", async (job: Job) => {
-    const { jobId, repoId, userId } = job.data;
-
+export async function processIndexingTask(jobId: string, repoId: string, userId: string) {
+  try {
     await IndexingJob.updateOne({ _id: jobId }, { status: "RUNNING", startedAt: new Date() });
 
     const repo = await Repository.findById(repoId);
@@ -58,18 +71,49 @@ export function createIndexingWorker(): Worker {
     await Repository.updateOne({ _id: repoId }, { indexed: true, indexedAt: new Date() });
 
     logger.info(`Indexed ${repo.fullName}: ${files.length} files`);
-  }, { connection: redisConn, concurrency: 3 });
-
-  worker.on("failed", async (job, error) => {
-    if (!job) return;
-    await IndexingJob.updateOne({ _id: job.data.jobId }, { status: "FAILED", errorMessage: error.message }).catch(() => {});
-  });
-
-  return worker;
+  } catch (error: any) {
+    logger.error(`Indexing failed for job ${jobId}: ${error.message}`);
+    await IndexingJob.updateOne({ _id: jobId }, { status: "FAILED", errorMessage: error.message }).catch(() => {});
+  }
 }
 
-const IGNORED = new Set(["node_modules",".git",".next","dist","build","__pycache__",".venv","venv"]);
-const EXTS = new Set([".ts",".tsx",".js",".jsx",".py",".java",".go",".rs",".rb",".php",".cs",".cpp",".c",".h",".vue",".svelte",".html",".css",".scss",".sql",".sh",".yaml",".yml",".json",".md"]);
+export async function triggerIndexingJob(jobId: string, repoId: string, userId: string) {
+  if (useRedis && indexingQueue) {
+    await indexingQueue.add("index-repo", { jobId, repoId, userId }, { jobId, attempts: 3 });
+  } else {
+    // Run asynchronously without blocking HTTP request response
+    setImmediate(() => processIndexingTask(jobId, repoId, userId));
+  }
+}
+
+export function createIndexingWorker(): Worker | null {
+  if (!useRedis || !REDIS_URL) return null;
+  try {
+    const url = new URL(REDIS_URL);
+    const redisConn = {
+      host: url.hostname,
+      port: parseInt(url.port || "6379", 10),
+      username: url.username || undefined,
+      password: url.password || undefined,
+    };
+    const worker = new Worker("repo-indexing", async (job: Job) => {
+      const { jobId, repoId, userId } = job.data;
+      await processIndexingTask(jobId, repoId, userId);
+    }, { connection: redisConn, concurrency: 3 });
+
+    worker.on("failed", async (job, error) => {
+      if (!job) return;
+      await IndexingJob.updateOne({ _id: job.data.jobId }, { status: "FAILED", errorMessage: error.message }).catch(() => {});
+    });
+
+    return worker;
+  } catch (e) {
+    return null;
+  }
+}
+
+const IGNORED = new Set(["node_modules", ".git", ".next", "dist", "build", "__pycache__", ".venv", "venv"]);
+const EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".go", ".rs", ".rb", ".php", ".cs", ".cpp", ".c", ".h", ".vue", ".svelte", ".html", ".css", ".scss", ".sql", ".sh", ".yaml", ".yml", ".json", ".md"]);
 
 async function collectCodeFiles(rootDir: string) {
   const files: { relativePath: string; content: string }[] = [];
@@ -92,6 +136,10 @@ async function collectCodeFiles(rootDir: string) {
 }
 
 export async function startWorkers() {
-  createIndexingWorker();
-  logger.info("Workers started");
+  if (useRedis) {
+    createIndexingWorker();
+    logger.info("BullMQ Redis Workers started");
+  } else {
+    logger.info("Running in direct async indexing mode (No Redis required)");
+  }
 }

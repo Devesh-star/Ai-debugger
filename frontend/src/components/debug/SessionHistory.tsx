@@ -1,95 +1,115 @@
 // src/components/debug/SessionHistory.tsx
 "use client";
 
-import { History, Trash2, GitPullRequest, Loader2, CheckCircle2, AlertCircle, Clock } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { debugApi, type DebugSession } from "@/lib/api";
+import React, { useState } from "react";
+import { MessageSquare, Trash2, Clock, ChevronRight, Search } from "lucide-react";
+import { StatusBadge } from "./StatusBadge";
+import { type DebugSession } from "@/lib/api";
 
-interface Props {
+interface SessionHistoryProps {
   sessions: DebugSession[];
   activeId: string | null;
   onSelect: (session: DebugSession) => void;
+  onDeleteSession?: (sessionId: string) => void;
 }
 
-export function SessionHistory({ sessions, activeId, onSelect }: Props) {
-  const qc = useQueryClient();
+export const SessionHistory: React.FC<SessionHistoryProps> = ({
+  sessions,
+  activeId,
+  onSelect,
+  onDeleteSession,
+}) => {
+  const [filter, setFilter] = useState("");
 
-  const deleteMutation = useMutation({
-    mutationFn: debugApi.deleteSession,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sessions"] }),
-  });
+  const filtered = sessions.filter((s) =>
+    (s.errorMessage || "").toLowerCase().includes(filter.toLowerCase()) ||
+    (s.repository?.name || "").toLowerCase().includes(filter.toLowerCase())
+  );
 
   return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="px-4 py-3 border-b border-border">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <History className="w-4 h-4 text-muted-foreground" />
-          Recent Sessions
-        </h2>
+    <div className="glass-card rounded-xl p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-400">
+            <MessageSquare className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+              Debug History
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              {sessions.length} total sessions
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
-        {sessions.length === 0 ? (
-          <div className="p-4 text-sm text-muted-foreground text-center">
-            No sessions yet.
+      {sessions.length > 3 && (
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Search sessions..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900/90 border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500/50"
+          />
+        </div>
+      )}
+
+      <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+        {filtered.length === 0 ? (
+          <div className="text-center py-6 px-3 text-xs text-slate-500 bg-slate-900/40 rounded-lg border border-dashed border-slate-800">
+            No debug sessions found.
           </div>
         ) : (
-          sessions.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => onSelect(s)}
-              className={`w-full text-left px-4 py-3 transition-colors group
-                          ${activeId === s.id
-                            ? "bg-primary/10 border-l-2 border-l-primary"
-                            : "hover:bg-accent/40"}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1 min-w-0">
+          filtered.map((s) => {
+            const isSelected = activeId === s.id;
+            return (
+              <div
+                key={s.id}
+                onClick={() => onSelect(s)}
+                className={`group w-full text-left p-2.5 rounded-lg text-xs transition-all flex items-center justify-between border cursor-pointer ${
+                  isSelected
+                    ? "bg-indigo-600/15 text-indigo-200 border-indigo-500/40 shadow-sm"
+                    : "bg-slate-900/40 hover:bg-slate-800/60 text-slate-300 border-white/5 hover:border-white/10"
+                }`}
+              >
+                <div className="min-w-0 flex-1 pr-2">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <SessionStatusIcon status={s.status} />
-                    <span className="text-xs text-muted-foreground">
-                      {s.repository?.name || "unknown"}
+                    <StatusBadge status={s.status} size="sm" />
+                    <span className="text-[10px] text-slate-400 font-mono truncate">
+                      {s.repository?.name || "Repository"}
                     </span>
                   </div>
-                  <p className="text-xs truncate leading-snug">
-                    {s.errorMessage.slice(0, 60)}
-                    {s.errorMessage.length > 60 ? "…" : ""}
-                  </p>
-                  <p className="text-xs text-muted-foreground/60 mt-1">
-                    {new Date(s.createdAt).toLocaleString()}
-                  </p>
+
+                  <div className="font-medium text-slate-200 truncate text-[11px]">
+                    {s.errorMessage?.slice(0, 42) || "Auto-scan report"}
+                  </div>
+
+                  <div className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {new Date(s.createdAt).toLocaleDateString()}
+                  </div>
                 </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    deleteMutation.mutate(s.id);
-                  }}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity
-                             text-muted-foreground hover:text-red-400 p-1 rounded"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
+
+                {onDeleteSession && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteSession(s.id);
+                    }}
+                    className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-all"
+                    title="Delete session"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-            </button>
-          ))
+            );
+          })
         )}
       </div>
     </div>
   );
-}
-
-function SessionStatusIcon({ status }: { status: DebugSession["status"] }) {
-  switch (status) {
-    case "ANALYZING":
-    case "PENDING":
-      return <Loader2 className="w-3 h-3 text-yellow-400 animate-spin flex-shrink-0" />;
-    case "COMPLETED":
-      return <CheckCircle2 className="w-3 h-3 text-blue-400 flex-shrink-0" />;
-    case "PR_CREATED":
-      return <GitPullRequest className="w-3 h-3 text-green-400 flex-shrink-0" />;
-    case "FAILED":
-      return <AlertCircle className="w-3 h-3 text-red-400 flex-shrink-0" />;
-    default:
-      return <Clock className="w-3 h-3 text-muted-foreground flex-shrink-0" />;
-  }
-}
+};

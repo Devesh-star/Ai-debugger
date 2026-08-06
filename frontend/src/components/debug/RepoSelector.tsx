@@ -1,185 +1,100 @@
 // src/components/debug/RepoSelector.tsx
 "use client";
 
-import { useState, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Loader2, GitBranch, CheckCircle2, AlertCircle, RefreshCw } from "lucide-react";
-import { repoApi, type Repository, type GitHubRepo } from "@/lib/api";
+import React, { useState } from "react";
+import { GitBranch, CheckCircle2, Loader2, AlertCircle, Search, Sparkles } from "lucide-react";
+import { type Repository } from "@/lib/api";
 
-interface Props {
+interface RepoSelectorProps {
   repos: Repository[];
   selected: Repository | null;
   onSelect: (repo: Repository) => void;
-  loading: boolean;
+  loading?: boolean;
 }
 
-export function RepoSelector({ repos, selected, onSelect, loading }: Props) {
-  const [showConnect, setShowConnect] = useState(false);
-  // SSR always renders the empty/settled state; the client may have `loading=true`
-  // on its first paint (React Query fetching). We suppress the mismatch by
-  // deferring any client-only UI until after hydration is complete.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const qc = useQueryClient();
+export const RepoSelector: React.FC<RepoSelectorProps> = ({
+  repos,
+  selected,
+  onSelect,
+  loading,
+}) => {
+  const [filter, setFilter] = useState("");
 
-  // Fetch GitHub repos when connecting
-  const { data: githubRepos, isLoading: ghLoading } = useQuery({
-    queryKey: ["github-repos"],
-    queryFn: repoApi.listGitHub,
-    enabled: showConnect,
-  });
-
-  const connectMutation = useMutation({
-    mutationFn: (gh: GitHubRepo) =>
-      repoApi.addRepo({
-        githubId: gh.id,
-        fullName: gh.fullName,
-        name: gh.name,
-        owner: gh.owner,
-        defaultBranch: gh.defaultBranch,
-        isPrivate: gh.isPrivate,
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["repos"] });
-      setShowConnect(false);
-    },
-  });
-
-  const reindexMutation = useMutation({
-    mutationFn: repoApi.reindex,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
-  });
-
-  // Filter out already-connected repos
-  const connectedIds = new Set(repos.map((r) => r.fullName));
-  const availableGhRepos = (githubRepos || []).filter(
-    (r) => !connectedIds.has(r.fullName)
+  const indexedRepos = repos.filter((r) => r.indexed);
+  const filtered = indexedRepos.filter((r) =>
+    r.name.toLowerCase().includes(filter.toLowerCase()) ||
+    r.fullName.toLowerCase().includes(filter.toLowerCase())
   );
 
   return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <GitBranch className="w-4 h-4 text-muted-foreground" />
-          Repositories
-        </h2>
-        <button
-          onClick={() => setShowConnect(!showConnect)}
-          className="flex items-center gap-1 text-xs px-2 py-1 rounded-md
-                     bg-primary/20 hover:bg-primary/30 text-primary transition-colors"
-        >
-          <Plus className="w-3 h-3" />
-          Connect
-        </button>
+    <div className="glass-card rounded-xl p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+            <GitBranch className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+              Indexed Repositories
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              {indexedRepos.length} ready for debugging
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Connect new repo panel — only rendered client-side after mount */}
-      {mounted && showConnect && (
-        <div className="border-b border-border p-3 bg-secondary/30 max-h-48 overflow-y-auto">
-          {ghLoading ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Loading repositories...
-            </div>
-          ) : availableGhRepos.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-2">
-              All repositories are already connected.
-            </p>
-          ) : (
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground mb-2">
-                Select a repository to connect and index:
-              </p>
-              {availableGhRepos.slice(0, 20).map((gh) => (
-                <button
-                  key={gh.id}
-                  onClick={() => connectMutation.mutate(gh)}
-                  disabled={connectMutation.isPending}
-                  className="w-full text-left px-2 py-1.5 rounded text-xs
-                             hover:bg-accent transition-colors flex items-center justify-between group"
-                >
-                  <span className="truncate">{gh.fullName}</span>
-                  <span className="text-muted-foreground ml-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {gh.isPrivate ? "Private" : "Public"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+      {/* Filter search */}
+      {indexedRepos.length > 3 && (
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Search indexed repos..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900/90 border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500/50"
+          />
         </div>
       )}
 
-      {/* Indexed repos list */}
-      <div className="max-h-64 overflow-y-auto">
-        {mounted && loading ? (
-          <div className="p-4 space-y-2">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="skeleton h-10 w-full" />
-            ))}
+      {/* List */}
+      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+        {loading ? (
+          <div className="flex items-center justify-center py-6 text-slate-500 text-xs gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+            Loading repositories...
           </div>
-        ) : repos.length === 0 ? (
-          <div className="p-6 text-center text-sm text-muted-foreground">
-            No repositories connected yet.
-            <br />
-            Click &ldquo;Connect&rdquo; to get started.
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-6 px-3 text-xs text-slate-500 bg-slate-900/40 rounded-lg border border-dashed border-slate-800">
+            {indexedRepos.length === 0
+              ? "No repositories indexed yet. Connect a repo to start."
+              : "No matching repository found."}
           </div>
         ) : (
-          repos.map((repo) => {
-            const latestJob = repo.indexingJobs?.[0];
-            const isIndexing = latestJob?.status === "RUNNING" || latestJob?.status === "PENDING";
-            const isActive = selected?.id === repo.id;
-
+          filtered.map((repo) => {
+            const isSelected = selected?.id === repo.id;
             return (
               <button
                 key={repo.id}
                 onClick={() => onSelect(repo)}
-                className={`w-full text-left px-4 py-3 border-b border-border/50
-                            last:border-0 transition-colors
-                            ${isActive ? "bg-primary/10 border-l-2 border-l-primary" : "hover:bg-accent/50"}`}
+                className={`w-full text-left p-2.5 rounded-lg text-xs transition-all flex items-center justify-between border ${
+                  isSelected
+                    ? "bg-indigo-600/15 text-indigo-200 border-indigo-500/40 shadow-sm"
+                    : "bg-slate-900/40 hover:bg-slate-800/60 text-slate-300 border-white/5 hover:border-white/10"
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium truncate">{repo.name}</span>
-                  <StatusBadge status={latestJob?.status} indexed={repo.indexed} />
-                </div>
-                <div className="flex items-center justify-between mt-1">
-                  <span className="text-xs text-muted-foreground">{repo.fullName}</span>
-                  {isIndexing && (
-                    <span className="text-xs text-yellow-400 flex items-center gap-1">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      Indexing...
-                    </span>
-                  )}
-                </div>
-                {!isIndexing && latestJob?.status === "FAILED" && (
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="text-xs text-red-400/70">Indexing failed</span>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); reindexMutation.mutate(repo.id); }}
-                      disabled={reindexMutation.isPending}
-                      className="flex items-center gap-1 text-xs px-2 py-0.5 rounded
-                                 bg-red-500/20 hover:bg-red-500/30 text-red-400 hover:text-red-300
-                                 transition-colors disabled:opacity-50"
-                      title="Retry indexing"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${reindexMutation.isPending ? "animate-spin" : ""}`} />
-                      Retry
-                    </button>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`w-2 h-2 rounded-full ${isSelected ? "bg-indigo-400 shadow-[0_0_8px_#818cf8]" : "bg-emerald-400"}`} />
+                  <div className="truncate">
+                    <div className="font-semibold truncate">{repo.name}</div>
+                    <div className="text-[10px] text-slate-400 truncate font-mono">
+                      {repo.owner}
+                    </div>
                   </div>
-                )}
-                {repo.indexed && !isIndexing && (
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="text-xs text-green-400/70">
-                      {latestJob?.indexedFiles} files indexed
-                    </span>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); reindexMutation.mutate(repo.id); }}
-                      className="text-xs text-muted-foreground hover:text-foreground"
-                      title="Re-index"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                    </button>
-                  </div>
-                )}
+                </div>
+
+                <CheckCircle2 className={`w-4 h-4 ${isSelected ? "text-indigo-400" : "text-slate-600 opacity-0 group-hover:opacity-100"}`} />
               </button>
             );
           })
@@ -187,23 +102,4 @@ export function RepoSelector({ repos, selected, onSelect, loading }: Props) {
       </div>
     </div>
   );
-}
-
-function StatusBadge({
-  status,
-  indexed,
-}: {
-  status?: string;
-  indexed: boolean;
-}) {
-  if (status === "RUNNING" || status === "PENDING") {
-    return <Loader2 className="w-3.5 h-3.5 text-yellow-400 animate-spin flex-shrink-0" />;
-  }
-  if (indexed) {
-    return <CheckCircle2 className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />;
-  }
-  if (status === "FAILED") {
-    return <AlertCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />;
-  }
-  return <span className="w-3.5 h-3.5 rounded-full border border-muted-foreground flex-shrink-0" />;
-}
+};

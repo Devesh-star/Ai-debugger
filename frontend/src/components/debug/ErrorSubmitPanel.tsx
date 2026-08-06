@@ -1,22 +1,23 @@
 // src/components/debug/ErrorSubmitPanel.tsx
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Send, Loader2, Link, MessageSquare } from "lucide-react";
+import { Bug, Zap, Loader2, Sparkles, AlertCircle, Link, FileText } from "lucide-react";
 import { debugApi, type Repository } from "@/lib/api";
-import { useToast } from "@/hooks/use-toast";
 
-interface Props {
+interface ErrorSubmitPanelProps {
   selectedRepo: Repository | null;
   onSessionCreated: (sessionId: string) => void;
 }
 
-export function ErrorSubmitPanel({ selectedRepo, onSessionCreated }: Props) {
+export const ErrorSubmitPanel: React.FC<ErrorSubmitPanelProps> = ({
+  selectedRepo,
+  onSessionCreated,
+}) => {
   const [errorMessage, setErrorMessage] = useState("");
   const [githubIssueUrl, setGithubIssueUrl] = useState("");
-  const [additionalContext, setAdditionalContext] = useState("");
-  const { toast } = useToast();
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const submitMutation = useMutation({
     mutationFn: debugApi.submit,
@@ -24,138 +25,113 @@ export function ErrorSubmitPanel({ selectedRepo, onSessionCreated }: Props) {
       onSessionCreated(data.sessionId);
       setErrorMessage("");
       setGithubIssueUrl("");
-      setAdditionalContext("");
-      toast({
-        title: "Analysis started",
-        description: "AI is analyzing your bug. Results will appear shortly.",
-      });
-    },
-    onError: (err: Error) => {
-      toast({
-        title: "Submission failed",
-        description: err.message,
-        variant: "destructive",
-      });
     },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedRepo) {
-      toast({ title: "Select a repository first", variant: "destructive" });
-      return;
-    }
-    if (!selectedRepo.indexed) {
-      toast({
-        title: "Repository not indexed yet",
-        description: "Please wait for indexing to complete before submitting bugs.",
-        variant: "destructive",
-      });
-      return;
-    }
+    if (!selectedRepo) return;
 
     submitMutation.mutate({
       repositoryId: selectedRepo.id,
-      errorMessage: errorMessage.trim(),
+      errorMessage: errorMessage.trim() || `Analyze repository ${selectedRepo.fullName} for bug detection.`,
       githubIssueUrl: githubIssueUrl.trim() || undefined,
-      additionalContext: additionalContext.trim() || undefined,
     });
   };
 
-  const isLoading = submitMutation.isPending;
-
   return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="px-4 py-3 border-b border-border">
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <MessageSquare className="w-4 h-4 text-muted-foreground" />
-          Submit Bug / Error
-        </h2>
-        {selectedRepo ? (
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Analyzing: <span className="text-foreground">{selectedRepo.fullName}</span>
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Select a repository from the left panel
-          </p>
+    <div className="glass-card rounded-2xl p-6 border border-white/10 space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between pb-3 border-b border-white/10">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+            <Bug className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-100">
+              Submit Bug / Error Log
+            </h2>
+            <p className="text-[11px] text-slate-400">
+              Pass stack traces or error logs for RAG + LLM analysis
+            </p>
+          </div>
+        </div>
+
+        {selectedRepo && (
+          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+            {selectedRepo.name}
+          </span>
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="p-4 space-y-4">
-        {/* Error message textarea */}
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1.5">
-            Error Message / Stack Trace *
-          </label>
-          <textarea
-            value={errorMessage}
-            onChange={(e) => setErrorMessage(e.target.value)}
-            placeholder="Paste your error message, stack trace, or describe the bug..."
-            required
-            rows={8}
-            className="w-full px-3 py-2 bg-secondary border border-border rounded-md
-                       text-sm font-code resize-none focus:outline-none focus:ring-1
-                       focus:ring-primary placeholder:text-muted-foreground/50
-                       transition-colors"
-          />
+      {!selectedRepo ? (
+        <div className="p-4 rounded-xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+          <AlertCircle className="w-5 h-5 text-amber-400 mx-auto opacity-80" />
+          <p className="text-xs text-slate-300 font-medium">
+            No repository selected
+          </p>
+          <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+            Please pick an indexed repository from the left panel to submit an analysis request.
+          </p>
         </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-indigo-400" />
+              Stack Trace / Error Description
+            </label>
+            <textarea
+              value={errorMessage}
+              onChange={(e) => setErrorMessage(e.target.value)}
+              placeholder="Paste exception trace, console error, or bug details here..."
+              rows={5}
+              className="w-full p-3 rounded-xl bg-slate-950/80 border border-white/10 text-xs text-slate-200 placeholder-slate-500 font-mono focus:outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-all resize-none"
+            />
+          </div>
 
-        {/* GitHub issue URL (optional) */}
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
-            <Link className="w-3 h-3" />
-            GitHub Issue URL (optional)
-          </label>
-          <input
-            type="url"
-            value={githubIssueUrl}
-            onChange={(e) => setGithubIssueUrl(e.target.value)}
-            placeholder="https://github.com/owner/repo/issues/123"
-            className="w-full px-3 py-2 bg-secondary border border-border rounded-md
-                       text-sm focus:outline-none focus:ring-1 focus:ring-primary
-                       placeholder:text-muted-foreground/50 transition-colors"
-          />
-        </div>
+          {/* Optional GitHub Issue URL */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="text-[11px] text-indigo-400 hover:text-indigo-300 font-medium flex items-center gap-1"
+            >
+              <Link className="w-3 h-3" />
+              {showAdvanced ? "Hide GitHub Issue link" : "+ Attach GitHub Issue URL (Optional)"}
+            </button>
 
-        {/* Additional context */}
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1.5">
-            Additional Context (optional)
-          </label>
-          <textarea
-            value={additionalContext}
-            onChange={(e) => setAdditionalContext(e.target.value)}
-            placeholder="Any additional info: steps to reproduce, affected version, related files..."
-            rows={3}
-            className="w-full px-3 py-2 bg-secondary border border-border rounded-md
-                       text-sm resize-none focus:outline-none focus:ring-1 focus:ring-primary
-                       placeholder:text-muted-foreground/50 transition-colors"
-          />
-        </div>
+            {showAdvanced && (
+              <input
+                type="url"
+                value={githubIssueUrl}
+                onChange={(e) => setGithubIssueUrl(e.target.value)}
+                placeholder="https://github.com/owner/repo/issues/42"
+                className="mt-2 w-full px-3 py-2 rounded-lg bg-slate-950/80 border border-white/10 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500/50"
+              />
+            )}
+          </div>
 
-        {/* Submit button */}
-        <button
-          type="submit"
-          disabled={isLoading || !selectedRepo || !errorMessage.trim()}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5
-                     bg-primary hover:bg-primary/90 disabled:bg-primary/40
-                     text-primary-foreground rounded-md font-medium text-sm
-                     transition-all disabled:cursor-not-allowed"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Submitting...
-            </>
-          ) : (
-            <>
-              <Send className="w-4 h-4" />
-              Analyze Bug with AI
-            </>
-          )}
-        </button>
-      </form>
+          {/* Submit Button */}
+          <button
+            type="submit"
+            disabled={submitMutation.isPending}
+            className="w-full btn-primary-glow py-3 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20"
+          >
+            {submitMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Running RAG Analysis...</span>
+              </>
+            ) : (
+              <>
+                <Zap className="w-4 h-4" />
+                <span>Analyze with AI Agent</span>
+              </>
+            )}
+          </button>
+        </form>
+      )}
     </div>
   );
-}
+};

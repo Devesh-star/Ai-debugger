@@ -15,7 +15,7 @@ services:
 
   # ─── Redis ─────────────────────────────────────────────────────
   redis:
-    image: redis:7-alpine
+    image: redis:alpine
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -29,7 +29,7 @@ services:
 
   # ─── ChromaDB ──────────────────────────────────────────────────
   chromadb:
-    image: chromadb/chroma:1.5.5
+    image: chromadb/chroma:latest
     restart: unless-stopped
     ports:
       - "8001:8000"

@@ -1,12 +1,20 @@
-FROM node:20-bookworm-slim
+# Stage 1: Install production dependencies
+FROM node:20-alpine AS builder
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache git ca-certificates
 
 COPY package*.json ./
-RUN npm install || npm install || npm install
+RUN npm install --omit=dev && npm cache clean --force
 
+# Stage 2: Production runner
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+RUN apk add --no-cache git ca-certificates
+
+COPY package*.json ./
+COPY --from=builder /app/node_modules ./node_modules
 COPY . .
 
 RUN mkdir -p /tmp/repos

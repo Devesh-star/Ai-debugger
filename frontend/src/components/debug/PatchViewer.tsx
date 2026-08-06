@@ -1,8 +1,7 @@
 // src/components/debug/PatchViewer.tsx
 "use client";
 
-// Renders a unified diff patch with line-level syntax highlighting.
-// No external diff library needed — we parse the format ourselves.
+import React from "react";
 
 interface Props {
   patch: string;
@@ -24,7 +23,6 @@ function parsePatch(patch: string): DiffLine[] {
     if (line.startsWith("--- ") || line.startsWith("+++ ")) {
       result.push({ type: "header", content: line });
     } else if (line.startsWith("@@")) {
-      // Parse hunk header: @@ -start,count +start,count @@
       const match = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
       if (match) {
         oldLine = parseInt(match[1], 10);
@@ -49,25 +47,25 @@ export function PatchViewer({ patch }: Props) {
 
   if (!patch.trim()) {
     return (
-      <p className="text-sm text-muted-foreground italic">
-        No patch generated for this analysis.
+      <p className="text-xs text-slate-500 italic">
+        No git diff patch generated for this session.
       </p>
     );
   }
 
   return (
-    <div className="rounded-md border border-border overflow-hidden font-code text-xs">
+    <div className="rounded-xl border border-white/10 overflow-hidden font-mono text-xs bg-slate-950/90 shadow-inner">
       {/* File headers */}
       {lines
         .filter((l) => l.type === "header")
         .map((l, i) => (
-          <div key={i} className="px-3 py-1.5 bg-secondary text-muted-foreground border-b border-border">
+          <div key={i} className="px-3.5 py-1.5 bg-slate-900 text-slate-400 border-b border-white/5 font-mono text-[11px]">
             {l.content}
           </div>
         ))}
 
       {/* Diff lines */}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto max-h-72">
         <table className="w-full border-collapse">
           <tbody>
             {lines
@@ -75,8 +73,8 @@ export function PatchViewer({ patch }: Props) {
               .map((line, i) => {
                 if (line.type === "hunk") {
                   return (
-                    <tr key={i} className="bg-blue-500/10">
-                      <td colSpan={3} className="px-3 py-1 text-blue-400 select-none">
+                    <tr key={i} className="bg-indigo-500/10">
+                      <td colSpan={3} className="px-3.5 py-1 text-indigo-300 select-none font-mono text-[11px]">
                         {line.content}
                       </td>
                     </tr>
@@ -85,40 +83,36 @@ export function PatchViewer({ patch }: Props) {
 
                 const bgClass =
                   line.type === "add"
-                    ? "bg-green-500/10"
+                    ? "bg-emerald-500/10"
                     : line.type === "remove"
-                    ? "bg-red-500/10"
+                    ? "bg-rose-500/10"
                     : "";
 
                 const prefixClass =
                   line.type === "add"
-                    ? "text-green-400"
+                    ? "text-emerald-400 font-bold"
                     : line.type === "remove"
-                    ? "text-red-400"
-                    : "text-muted-foreground/30";
+                    ? "text-rose-400 font-bold"
+                    : "text-slate-600";
 
                 const textClass =
                   line.type === "add"
-                    ? "text-green-300"
+                    ? "text-emerald-300"
                     : line.type === "remove"
-                    ? "text-red-300"
-                    : "text-foreground/80";
+                    ? "text-rose-300"
+                    : "text-slate-300";
 
                 const prefix =
                   line.type === "add" ? "+" : line.type === "remove" ? "-" : " ";
 
                 return (
-                  <tr key={i} className={`${bgClass} hover:brightness-110 transition-all`}>
-                    {/* Line number */}
-                    <td className="w-10 px-2 py-0.5 text-right text-muted-foreground/40
-                                   select-none border-r border-border/30 shrink-0">
+                  <tr key={i} className={`${bgClass} hover:bg-white/5 transition-colors`}>
+                    <td className="w-10 px-2 py-0.5 text-right text-slate-600 select-none border-r border-white/5 shrink-0 font-mono text-[10px]">
                       {line.lineNum ?? ""}
                     </td>
-                    {/* +/- prefix */}
                     <td className={`w-5 px-1 py-0.5 text-center select-none ${prefixClass}`}>
                       {prefix}
                     </td>
-                    {/* Code content */}
                     <td className={`px-3 py-0.5 whitespace-pre ${textClass}`}>
                       {line.content}
                     </td>

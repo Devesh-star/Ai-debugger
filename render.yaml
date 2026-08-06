@@ -17,7 +17,7 @@ services:
     region: oregon
     envVars:
       - key: PORT
-        value: 8000
+        value: "8000"
 
   # ─── 3. Python AI Service (FastAPI Engine) ──────────────────────
   - type: web
@@ -33,7 +33,7 @@ services:
       - key: CHROMA_HOST
         value: ai-debugger-chromadb
       - key: CHROMA_PORT
-        value: 8000
+        value: "8000"
 
   # ─── 4. Node.js Backend API (Express) ───────────────────────────
   - type: web
@@ -47,9 +47,10 @@ services:
       - key: NODE_ENV
         value: production
       - key: MONGODB_URL
-        sync: false # Set in Render Dashboard (MongoDB Atlas URL)
+        sync: false
       - key: REDIS_URL
-        fromRedis:
+        fromService:
+          type: redis
           name: ai-debugger-redis
           property: connectionString
       - key: AI_SERVICE_URL

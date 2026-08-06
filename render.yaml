@@ -1,0 +1,85 @@
+# render.yaml - Render Blueprint for GitHub AI Debugger Platform
+services:
+  # ─── 1. Redis Service ───────────────────────────────────────────
+  - type: redis
+    name: ai-debugger-redis
+    ipAllowList: [] # Private network only
+    plan: starter
+    maxmemoryPolicy: allkeys-lru
+
+  # ─── 2. ChromaDB Service (Vector Database) ──────────────────────
+  - type: web
+    name: ai-debugger-chromadb
+    runtime: image
+    image:
+      url: chromadb/chroma:latest
+    plan: starter
+    region: oregon
+    envVars:
+      - key: PORT
+        value: 8000
+
+  # ─── 3. Python AI Service (FastAPI Engine) ──────────────────────
+  - type: web
+    name: ai-debugger-ai-service
+    runtime: docker
+    dockerContext: ./ai-service
+    dockerfilePath: ./ai-service/Dockerfile
+    plan: starter
+    region: oregon
+    envVars:
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: CHROMA_HOST
+        value: ai-debugger-chromadb
+      - key: CHROMA_PORT
+        value: 8000
+
+  # ─── 4. Node.js Backend API (Express) ───────────────────────────
+  - type: web
+    name: ai-debugger-backend
+    runtime: docker
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    plan: starter
+    region: oregon
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URL
+        sync: false # Set in Render Dashboard (MongoDB Atlas URL)
+      - key: REDIS_URL
+        fromRedis:
+          name: ai-debugger-redis
+          property: connectionString
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: ai-debugger-ai-service
+          property: host
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CALLBACK_URL
+        value: https://ai-debugger-backend.onrender.com/api/auth/github/callback
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REPO_STORAGE_PATH
+        value: /tmp/repos
+      - key: FRONTEND_URL
+        value: https://ai-debugger-frontend.onrender.com
+
+  # ─── 5. Next.js Frontend UI ────────────────────────────────────
+  - type: web
+    name: ai-debugger-frontend
+    runtime: docker
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile
+    plan: starter
+    region: oregon
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://ai-debugger-backend.onrender.com
+      - key: NEXT_PUBLIC_GITHUB_CLIENT_ID
+        sync: false
